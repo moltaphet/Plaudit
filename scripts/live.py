@@ -112,10 +112,11 @@ def enter(name: str, quest_id: int, url: str) -> int:
 
 
 def judge(sid: int, tries: int = 4) -> dict:
+    """Judge and wait for finalization: the payout is an external message that only settles then."""
     sub = s.view("get_submission", sid)
     m = sub["member"]
     for attempt in range(tries):
-        s.send(owner, "judge", [sid], fees=lambda: s.fees_transfer([m]))
+        s.send(owner, "judge", [sid], fees=lambda: s.fees_transfer([m]), wait="finalized")
         sub = s.view("get_submission", sid)
         if sub["status"] != "PENDING":
             break
@@ -178,19 +179,19 @@ def phase_posts(urls: list):
     names = [("good", q["explain"]), ("spam", q["explain"]), ("built", q["built"])]
     for (name, quest), url in zip(names, urls):
         m = member(name)
-        before = s.balance(m.address)
         sid = enter(name, quest, url)
-        after_submit = s.balance(m.address)
+        # Measure the contract, not the member: the member's balance also moves with fee refunds.
+        held = s.balance(s.address)
         sub = judge(sid)
         state["submissions"][name] = sid
         save_state(state)
-        got = s.balance(m.address) - after_submit
+        out = held - s.balance(s.address)
         bond = int(s.view("get_quest", quest)["bond"])
         if sub["status"] in ("ACCEPTED", "FEATURED"):
-            check(f"{name} paid to the wei", got == int(sub["payout"]) + bond, f"{got} = {sub['payout']} + {bond}")
+            check(f"{name}: contract paid reward + bond to the wei", out == int(sub["payout"]) + bond, f"{out}")
         else:
-            check(f"{name} kept the bond", got == 0, sub["reason"])
-        print(name, "balance", before, "->", s.balance(m.address), flush=True)
+            check(f"{name}: bond kept, nothing paid", out == 0, sub["reason"])
+        print(name, "member balance", s.balance(m.address), flush=True)
     good = s.view("get_submission", state["submissions"]["good"]) if "good" in state["submissions"] else None
     spam = s.view("get_submission", state["submissions"]["spam"]) if "spam" in state["submissions"] else None
     if good:
