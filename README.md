@@ -105,7 +105,7 @@ genvm-lint check contracts/plaudit.py                          # Validation pass
 ## Run it
 
 ```bash
-cd frontend && npm install && npm run dev       # reads frontend/.env.local
+cd frontend && npm install && npm run dev -- --mode production   # reads frontend/.env.production
 ```
 
 `scripts/live.py` runs the live test on studio-dev in phases (`setup`, `public`, `posts URL...`, `close`) and checks every payout against on-chain balances. `scripts/fees.py` builds the per-recipient message allocations that `judge` and `close_quest` need for their transfers.
