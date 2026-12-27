@@ -84,7 +84,7 @@ On-chain checks (8 of 8 passed):
 
 Lesson recorded in the script: a payout is an external message, which settles at finalization, not at "decided". So balance checks wait for finalization and measure the contract's own balance, which fee refunds to the member can't blur.
 
-### Direct tests (50, `pytest tests/direct`)
+### Direct tests (56, `pytest tests/direct`)
 
 Mocks use the exact response shapes captured from the live services, including their not-found answers (HTTP 400 with an XRPC error name). They cover:
 
@@ -93,12 +93,13 @@ Mocks use the exact response shapes captured from the live services, including t
 - "missing" only when every provider says so: one missing and one down stays `[TRANSIENT]` and costs nobody their bond;
 - a reply under a stranger's post, where only the author's own posts count;
 - hard-rule failures that never reach the LLM;
+- threads of 16 and 17 posts with the claim code at the end, refused through both providers;
 - a prompt-injection attempt that cannot close the fence;
 - one reward per account, full slots, closing, refunds and leftovers to the wei.
 
 ```bash
 pip install --pre -r requirements.txt
-GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q     # 50 passed
+GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q     # 56 passed
 genvm-lint check contracts/plaudit.py                          # Validation passed
 ```
 

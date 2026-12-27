@@ -423,3 +423,29 @@ def test_unknown_ids_are_rejected(setup, direct_vm):
         contract.get_quest(99)
     with direct_vm.expect_revert("unknown submission"):
         contract.judge(99)
+
+
+# ------------------------------------------------------------------ threads longer than the cap
+
+@pytest.mark.parametrize("appview", [True, False])
+@pytest.mark.parametrize("n, accepted", [(15, True), (16, False), (17, False)])
+def test_a_thread_over_the_cap_is_never_paid(direct_vm, direct_deploy, direct_owner, direct_alice, n, accepted, appview):
+    """The claim code sits in the last post, so a walk that silently stops at 15 posts would pay a longer thread."""
+    direct_vm.warp(iso(T0_TS))
+    contract = direct_deploy("contracts/plaudit.py")
+    warp(direct_vm, iso(T0_TS))
+    cfg = quest_config(rules={"min_posts": 1, "max_posts": 15})
+    direct_vm.sender, direct_vm.value = direct_owner, pool_for(cfg)
+    qid = contract.create_quest(json.dumps(cfg))
+    direct_vm.value = 0
+    sid = submit(direct_vm, contract, direct_alice, qid, url(ALICE, n))
+    good = good_texts(code_of(contract, sid))
+    thread = make_thread(ALICE, [f"filler post number {i}" for i in range(n - len(good))] + good)
+    direct_vm.clear_mocks()
+    mock_bluesky(direct_vm, ALICE, thread, appview=appview)
+    mock_band(direct_vm, 1)
+    contract.judge(sid)
+    s = contract.get_submission(sid)
+    assert (s["status"] == "ACCEPTED") is accepted, s
+    if not accepted:
+        assert not next(r for r in s["rules"] if r["id"] == "posts")["ok"]

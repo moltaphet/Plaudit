@@ -53,7 +53,8 @@ ERROR_LLM = "[LLM_ERROR]"
 GEN = 10**18
 DAY = 86_400
 BANDS = (0, 1, 2)                   # reject, accepted, featured
-MAX_POSTS = 15                      # thread length validators walk
+MAX_POSTS = 15                      # longest thread a quest can accept
+MAX_WALK = MAX_POSTS + 1            # validators read one post further, so a longer thread is seen, not cut
 MAX_WINNERS = 200
 MAX_SUBMISSIONS = 300               # per quest; bounds close_quest
 MAX_QUALITY_RULES = 5
@@ -293,7 +294,7 @@ def check_rules(rules: dict, posts: list, code: str) -> list:
     out = [
         {"id": "claim", "ok": code.lower() in low, "detail": f"claim code {code}"},
         {"id": "posts", "ok": rules["min_posts"] <= n <= rules["max_posts"],
-         "detail": f"{n} post{'s' if n != 1 else ''} (needs {rules['min_posts']}-{rules['max_posts']})"},
+         "detail": f"{f'more than {MAX_POSTS}' if n > MAX_POSTS else n} post{'s' if n != 1 else ''} (needs {rules['min_posts']}-{rules['max_posts']})"},
     ]
     if rules["min_chars"]:
         out.append({"id": "length", "ok": len(text) >= rules["min_chars"],
@@ -442,10 +443,10 @@ def _at_uri(did: str, rkey: str) -> str:
 
 
 def _thread_appview(did: str, rkey: str) -> list:
-    data = _get_json(f"{APPVIEW}/app.bsky.feed.getPostThread?uri={_at_uri(did, rkey)}&depth=0&parentHeight={MAX_POSTS}",
+    data = _get_json(f"{APPVIEW}/app.bsky.feed.getPostThread?uri={_at_uri(did, rkey)}&depth=0&parentHeight={MAX_WALK}",
                      "appview thread")
     node, posts = data.get("thread"), []
-    while isinstance(node, dict) and str(node.get("$type", "")).endswith("#threadViewPost") and len(posts) < MAX_POSTS:
+    while isinstance(node, dict) and str(node.get("$type", "")).endswith("#threadViewPost") and len(posts) < MAX_WALK:
         post = node.get("post") or {}
         if (post.get("author") or {}).get("did") != did:
             break
@@ -472,7 +473,7 @@ def _pds_endpoint(did: str) -> str:
 def _thread_pds(did: str, rkey: str) -> list:
     pds = _pds_endpoint(did)
     posts, key = [], rkey
-    while key and len(posts) < MAX_POSTS:
+    while key and len(posts) < MAX_WALK:
         try:
             data = _get_json(f"{pds}/xrpc/com.atproto.repo.getRecord?repo={did}&collection={POST_COLLECTION}&rkey={key}",
                              "pds record")

@@ -50,7 +50,9 @@ content-addressed: each one has a CID. Two read paths serve the same records:
 
 Handles also resolve through `bsky.social` when the AppView is down; DID links skip resolution.
 
-The thread is the chain of posts **by the same author** that ends at the linked post (at most 15).
+The thread is the chain of posts **by the same author** that ends at the linked post. A quest
+can accept at most 15 posts, and validators read one post further (16): a longer thread is therefore
+seen as too long and fails the post-count rule, instead of being cut to 15 and passing it.
 A reply under someone else's post starts at the author's own first post, so a code written by a
 stranger never counts. Each post is normalized to `{uri, cid, text, created_at, links, tags, parent}`.
 Links come from link facets and external embeds, tags from tag facets and the record's `tags`
