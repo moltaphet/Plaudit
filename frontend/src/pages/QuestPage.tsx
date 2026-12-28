@@ -14,6 +14,7 @@ const POST_LINK = /^(https:\/\/(www\.)?bsky\.app\/profile\/[^/]+\/post\/[A-Za-z0
 export default function QuestPage({ id, wallet, onWallet }: { id: number; wallet: Wallet | null; onWallet: (w: Wallet) => void }) {
   const [quest, setQuest] = useState<Quest | null>(null);
   const [subs, setSubs] = useState<Submission[]>([]);
+  const [subsLoaded, setSubsLoaded] = useState(false);
   const [now, setNow] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const started = useRef(Date.now());
@@ -24,6 +25,7 @@ export default function QuestPage({ id, wallet, onWallet }: { id: number; wallet
       setNow(t);
       setQuest(q);
       setSubs(await listSubmissions(id));
+      setSubsLoaded(true);
       setLoadError(null);
     } catch (e) {
       setLoadError(explain(e));
@@ -105,12 +107,12 @@ export default function QuestPage({ id, wallet, onWallet }: { id: number; wallet
 
       <section className="entries">
         <div className="section-head">
-          <h2>Entries <span className="muted">({subs.length}, {judged.length} judged)</span></h2>
+          <h2>Entries {subsLoaded && <span className="muted">({subs.length}, {judged.length} judged)</span>}</h2>
           {phase === "closable" && (wallet
             ? <button type="button" className="btn btn-ink" disabled={w.busy} onClick={close}>Close quest and settle</button>
             : <span className="muted">Judging is over: connect to close the quest.</span>)}
         </div>
-        {subs.length === 0 && <p className="muted">No entries yet.</p>}
+        {subs.length === 0 && <p className="muted">{subsLoaded ? "No entries yet." : loadError ?? "Reading entries from GenLayer…"}</p>}
         <div className="verdicts">
           {subs.map((s) => (
             <Verdict key={s.id} s={s} busy={w.busy} canJudge={!!wallet && phase !== "closable" && phase !== "closed"} onJudge={() => judge(s)} />
