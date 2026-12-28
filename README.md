@@ -63,7 +63,20 @@ GenLayer reviewers rightly reject designs that accept money-moving values within
 
 ## Verified on GenLayer Studio
 
-### The live run (`scripts/live.py`, studio-dev, 2026-12-21)
+### The current contract (`scripts/live.py`, studio-dev, 2026-12-27)
+
+Contract [`0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734`](https://explorer-studio-dev.genlayer.com/address/0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734), which the live site uses. It replaces the 21 December one, which stopped reading a thread at 15 posts and so could accept a longer one. Every `judge` reached consensus on the first try.
+
+| Entry | What validators read | Post-count rule (2 to 15) |
+|---|---|---|
+| [A 32-post thread, linked at its 15th post](https://bsky.app/profile/bsky.app/post/3mv43pt7gd22r) | 15 posts | holds |
+| [The same thread, linked at its 16th post](https://bsky.app/profile/bsky.app/post/3mv43t4exlk2r) | 16 posts | **fails**: "more than 15 posts (needs 2-15)" |
+| A real public 2-post thread | 2 posts | holds |
+| A post that does not exist | nothing | **Rejected**: post not found |
+
+None of these is a real entry (no claim code), so all four were rejected by code and no model was asked.
+
+### The first full run, with paid entries (previous contract, 2026-12-21)
 
 Contract [`0xeB5f30044dCBAe16a10dD9ddca62d5bEc044C612`](https://explorer-studio-dev.genlayer.com/address/0xeB5f30044dCBAe16a10dD9ddca62d5bEc044C612), judged by real validators reading real Bluesky posts. Every `judge` reached consensus on the first try.
 

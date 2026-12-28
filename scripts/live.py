@@ -52,11 +52,14 @@ LAUNCH = {
     "brief": "Tell your followers about GenLayer's launch week in a short thread.",
     "quality": ["Says something true and specific about GenLayer."],
     "featured_bar": "",
-    "rules": {"min_posts": 2, "max_posts": 4, "min_chars": 160, "tags": ["genlayer"], "domains": ["genlayer.com"]},
+    "rules": {"min_posts": 2, "max_posts": 15, "min_chars": 160, "tags": ["genlayer"], "domains": ["genlayer.com"]},
     "reward": str(GEN // 2), "featured_bonus": "0", "bond": str(GEN // 10), "max_winners": 2,
 }
 # Real public posts that are not quest entries: they must fail the hard rules.
 PUBLIC_THREAD = "https://bsky.app/profile/pfrazee.com/post/3n4vrpn7gys2i"     # a 2-post thread, no code
+# One 32-post thread by the Bluesky team, linked at its 15th and at its 16th post: the cap, and one past it.
+CAP_THREAD = "https://bsky.app/profile/bsky.app/post/3mv43pt7gd22r"
+OVER_CAP_THREAD = "https://bsky.app/profile/bsky.app/post/3mv43t4exlk2r"
 MISSING_POST = "https://bsky.app/profile/pfrazee.com/post/3zzzzzzzzzzzz"
 
 results = []
@@ -144,9 +147,9 @@ def phase_setup():
     now = s.view("get_time")
     state["quests"]["explain"] = open_quest(EXPLAIN, now + 30 * DAY, now + 32 * DAY)
     state["quests"]["built"] = open_quest(BUILT, now + 30 * DAY, now + 32 * DAY)
-    state["quests"]["launch"] = open_quest(LAUNCH, now + 900, now + 1500)
-    state["launch_judge_ends"] = now + 1500
-    for name in ("public", "missing", "pending", "good", "spam", "built"):
+    state["quests"]["launch"] = open_quest(LAUNCH, now + 1800, now + 3600)
+    state["launch_judge_ends"] = now + 3600
+    for name in ("public", "missing", "cap", "over", "pending", "good", "spam", "built"):
         acct = create_account()
         state["members"][name] = acct.key.hex()
         s.fund(acct.address, 2 * GEN)
@@ -167,11 +170,18 @@ def phase_public():
     check("real thread fetched", sub["post_count"] == 2 and sub["author_did"].startswith("did:plc:"))
     check("hard rules decided by code", sub["status"] == "REJECTED" and rules.get("claim") is False
           and rules.get("posts") is True and sub["reason"].startswith("failed:"))
-    sid = enter("missing", q["launch"], MISSING_POST)
-    sub = judge(sid)
-    check("missing post rejected", sub["status"] == "REJECTED" and sub["reason"] == "post not found")
+    missing, cap, over = (enter(n, q["launch"], link) for n, link in
+                          (("missing", MISSING_POST), ("cap", CAP_THREAD), ("over", OVER_CAP_THREAD)))
     state["submissions"]["pending"] = enter("pending", q["launch"], PUBLIC_THREAD)   # never judged
     save_state(state)
+    sid = missing
+    sub = judge(sid)
+    check("missing post rejected", sub["status"] == "REJECTED" and sub["reason"] == "post not found")
+    for sid, posts, ok in ((cap, 15, True), (over, 16, False)):
+        sub = judge(sid)
+        rule = next(r for r in sub["rules"] if r["id"] == "posts")
+        check(f"thread of {posts}: post-count rule {'holds' if ok else 'fails'}",
+              sub["post_count"] == posts and rule["ok"] is ok, rule["detail"])
 
 
 def phase_posts(urls: list):
@@ -212,7 +222,7 @@ def phase_close():
                   landed=lambda: s.view("get_quest", qid)["closed"], wait="finalized")
     q = s.view("get_quest", qid)
     bond = int(q["bond"])
-    expected_left = int(LAUNCH["max_winners"]) * int(LAUNCH["reward"]) + 2 * bond   # two forfeited bonds
+    expected_left = int(LAUNCH["max_winners"]) * int(LAUNCH["reward"]) + 4 * bond   # four forfeited bonds
     check("leftover is pool plus forfeited bonds", int(plan["leftover"]) == expected_left, plan["leftover"])
     check("pending bond refunded to the wei", s.balance(pending.address) - before_member == bond)
     check("contract paid out exactly", before_contract - s.balance(s.address) == expected_left + bond)
