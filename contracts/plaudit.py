@@ -65,6 +65,8 @@ MAX_SUBMIT_WINDOW = 180 * DAY
 MAX_JUDGE_GRACE = 60 * DAY
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_REASON_LEN = 240
+MAX_LINK_LEN = 2_000                # a longer link is ignored: cutting it could change its host
+CODE_HEX = 20                       # 80 bits: nobody can grind a wallet whose code matches a published post
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; Plaudit/1; +https://github.com/moltaphet/Plaudit)"}
 APPVIEW = "https://public.api.bsky.app/xrpc"
@@ -196,10 +198,11 @@ def _addr_hex(addr: Address) -> str:
 def claim_code(quest_id: int, member_hex: str, created_at: int) -> str:
     """The code a member puts in their post. It binds the post to their wallet (another wallet
     cannot claim it) and to this quest: it depends on the quest's creation time, so nobody could
-    have written it before the quest opened, which makes the post provably new."""
+    have written it before the quest opened, which makes the post provably new. The code is public
+    once posted, so it must be too long for anyone to search for a wallet that shares it."""
     h = Keccak256()
     h.update(f"plaudit:{int(quest_id)}:{member_hex.lower()}:{int(created_at)}".encode())
-    return f"pl{int(quest_id)}-{h.digest().hex()[:6]}"
+    return f"pl{int(quest_id)}-{h.digest().hex()[:CODE_HEX]}"
 
 
 def _clean_list(raw, field: str, pattern, transform) -> list:
@@ -248,8 +251,12 @@ def parse_post_url(url: str) -> tuple:
 
 
 def _host(uri: str) -> str:
-    m = re.match(r"^[a-z][a-z0-9+.-]*://([^/?#:@]+)", str(uri).strip().lower())
-    return m.group(1).removeprefix("www.") if m else ""
+    """The host a browser would open, or "" if it is not a web link. Anything before an @ is a user
+    name, not the host: https://genlayer.com@evil.com opens evil.com."""
+    m = re.match(r"^https?://([^/?#\\\s]+)", str(uri).strip().lower())
+    if not m:
+        return ""
+    return re.sub(r":\d*$", "", m.group(1).rpartition("@")[2]).rstrip(".").removeprefix("www.")
 
 
 def post_from_record(uri: str, cid: str, record) -> dict:
@@ -262,7 +269,7 @@ def post_from_record(uri: str, cid: str, record) -> dict:
         for f in (facet or {}).get("features") or []:
             kind = str((f or {}).get("$type", ""))
             if kind.endswith("#link") and f.get("uri"):
-                links.add(str(f["uri"])[:300])
+                links.add(str(f["uri"]))
             elif kind.endswith("#tag") and f.get("tag"):
                 tags.add(str(f["tag"]).lower()[:64])
     for t in record.get("tags") or []:
@@ -271,12 +278,12 @@ def post_from_record(uri: str, cid: str, record) -> dict:
     for e in (embed, embed.get("media") or {}):
         ext = (e or {}).get("external") or {}
         if isinstance(ext, dict) and ext.get("uri"):
-            links.add(str(ext["uri"])[:300])
+            links.add(str(ext["uri"]))
     parent = ((record.get("reply") or {}).get("parent") or {}).get("uri", "")
     return {
         "uri": str(uri), "cid": str(cid), "text": str(record.get("text", ""))[:3_000],
         "created_at": str(record.get("createdAt", ""))[:40],
-        "links": sorted(links), "tags": sorted(tags), "parent": str(parent),
+        "links": sorted(u for u in links if len(u) <= MAX_LINK_LEN), "tags": sorted(tags), "parent": str(parent),
     }
 
 
@@ -300,7 +307,7 @@ def check_rules(rules: dict, posts: list, code: str) -> list:
         out.append({"id": "length", "ok": len(text) >= rules["min_chars"],
                     "detail": f"{len(text)} characters (needs {rules['min_chars']})"})
     for h in rules["mentions"]:
-        out.append({"id": f"mention:{h}", "ok": f"@{h}" in low, "detail": f"mentions @{h}"})
+        out.append({"id": f"mention:{h}", "ok": re.search(r"(?<![\w.@-])@" + re.escape(h) + r"(?![\w-]|\.\w)", low) is not None, "detail": f"mentions @{h}"})
     for t in rules["tags"]:
         hit = t in tags or re.search(r"(?<![\w#])#" + re.escape(t) + r"(?![\w])", low) is not None
         out.append({"id": f"tag:{t}", "ok": hit, "detail": f"uses #{t}"})
@@ -308,6 +315,10 @@ def check_rules(rules: dict, posts: list, code: str) -> list:
         hit = any(h == d or h.endswith("." + d) for h in hosts)
         out.append({"id": f"link:{d}", "ok": hit, "detail": f"links to {d}"})
     return out
+
+
+def failed_reason(rules: list) -> str:
+    return "failed: " + "; ".join(r["detail"] for r in rules if not r["ok"])
 
 
 def content_id(posts: list) -> str:
@@ -424,6 +435,19 @@ def _first_answer(attempts: list, what: str):
     raise gl.vm.UserError(f"{ERROR_TRANSIENT} {what}: every provider failed ({'; '.join(failures)})"[:300])
 
 
+def _pds_only(did: str, rkey: str) -> list:
+    """The PDS answered but the AppView may have said "not found". A record that Bluesky itself does
+    not show (not indexed yet, or taken down) is no public post: no verdict, so no bond is lost."""
+    posts = _thread_pds(did, rkey)
+    try:
+        _get_json(f"{APPVIEW}/app.bsky.feed.getPostThread?uri={_at_uri(did, rkey)}&depth=0&parentHeight=0", "appview thread")
+    except _NotFound:
+        raise gl.vm.UserError(f"{ERROR_TRANSIENT} the post is not visible on Bluesky")
+    except gl.vm.UserError:
+        pass  # the AppView is down: the PDS record stands
+    return posts
+
+
 def _resolve_did(actor: str) -> tuple:
     if actor.startswith("did:"):
         return actor, "link"
@@ -495,7 +519,7 @@ def fetch_thread(actor: str, rkey: str) -> tuple:
         did, used["account"] = _resolve_did(actor)
         posts, used["thread"] = _first_answer([
             ("public.api.bsky.app", lambda: _thread_appview(did, rkey)),
-            ("author's PDS", lambda: _thread_pds(did, rkey)),
+            ("author's PDS", lambda: _pds_only(did, rkey)),
         ], "post")
     except _NotFound as e:
         return {"kind": KIND_MISSING, "reason": "account not found" if "account" in str(e) else "post not found"}, used
@@ -514,7 +538,7 @@ def evaluate(fetched: dict, hard: dict, code: str, quest: tuple) -> dict:
     posts = fetched["posts"]
     rules = check_rules(hard, posts, code)
     verdict = {"kind": KIND_JUDGED, "did": fetched["did"], "posts": posts, "rules": rules, "llm": False,
-               "band": 0, "reason": "failed: " + "; ".join(r["detail"] for r in rules if not r["ok"])}
+               "band": 0, "reason": failed_reason(rules)}
     if all(r["ok"] for r in rules):
         title, brief, quality, featured_bar = quest
         verdict.update(review(title, brief, quality, featured_bar, rules, posts))
@@ -698,7 +722,8 @@ class Plaudit(gl.contract.Contract):
         s.band = u256(int(v["band"]))
 
         if not v["llm"] or int(v["band"]) == 0:
-            return self._reject(s, q, bond, str(v.get("reason", "")))
+            # Reasons are not compared by validators, so one that code can derive is derived here.
+            return self._reject(s, q, bond, str(v.get("reason", "")) if v["llm"] else failed_reason(v["rules"]))
 
         author_key = f"{qid}:{s.author_did}"
         if int(self.author_winner.get(author_key, u256(0))):

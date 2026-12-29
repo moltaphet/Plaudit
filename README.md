@@ -21,7 +21,7 @@ Ambassador programs, content bounties and "post about us" campaigns run on trust
 ## What Plaudit does
 
 1. **The project opens a quest.** One transaction locks the pool and freezes the brief, up to five quality rules, a "featured" bar, the hard rules, the reward, a featured bonus, an anti-spam bond and the number of paid slots. The pool must cover every slot being featured, so a promised reward can never bounce.
-2. **A member posts.** The contract gives each wallet a claim code for the quest (like `pl1-68734c`). The member writes a Bluesky post or thread that includes it.
+2. **A member posts.** The contract gives each wallet a claim code for the quest (like `pl1-4c2557` followed by 14 more characters). The member writes a Bluesky post or thread that includes it.
 3. **The member submits the link** with a small bond. One entry per wallet.
 4. **Anyone triggers the verdict, at once.** In one non-deterministic block, every validator:
    - fetches the thread from Bluesky (the public AppView, or the author's own server);
@@ -51,6 +51,8 @@ Ambassador programs, content bounties and "post about us" campaigns run on trust
 | Attack | Why it fails |
 |---|---|
 | Submit someone else's great thread | It carries *their* claim code, not yours, so the claim rule fails. They can still claim it. |
+| Generate wallets until one shares a posted code | Codes carry 80 bits, far too many to search. |
+| Link to `https://genlayer.com@evil.com` | The rule reads the host a browser would open. |
 | Recycle an old viral post | Codes depend on the quest's creation time: nobody could have written one before the quest opened. |
 | One person, ten wallets | One reward per Bluesky account per quest. |
 | Spam the quest | Every rejected entry forfeits its bond to the pool. |
@@ -99,7 +101,7 @@ On-chain checks (8 of 8 passed):
 
 Lesson recorded in the script: a payout is an external message, which settles at finalization, not at "decided". So balance checks wait for finalization and measure the contract's own balance, which fee refunds to the member can't blur.
 
-### Direct tests (56, `pytest tests/direct`)
+### Direct tests (71, `pytest tests/direct`)
 
 Mocks use the exact response shapes captured from the live services, including their not-found answers (HTTP 400 with an XRPC error name). They cover:
 
@@ -114,7 +116,7 @@ Mocks use the exact response shapes captured from the live services, including t
 
 ```bash
 pip install --pre -r requirements.txt
-GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q     # 56 passed
+GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q     # 71 passed
 genvm-lint check contracts/plaudit.py                          # Validation passed
 ```
 

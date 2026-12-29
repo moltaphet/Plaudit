@@ -147,8 +147,8 @@ def phase_setup():
     now = s.view("get_time")
     state["quests"]["explain"] = open_quest(EXPLAIN, now + 30 * DAY, now + 32 * DAY)
     state["quests"]["built"] = open_quest(BUILT, now + 30 * DAY, now + 32 * DAY)
-    state["quests"]["launch"] = open_quest(LAUNCH, now + 1800, now + 3600)
-    state["launch_judge_ends"] = now + 3600
+    state["quests"]["launch"] = open_quest(LAUNCH, now + 1200, now + 2100)
+    state["launch_judge_ends"] = now + 2100
     for name in ("public", "missing", "cap", "over", "pending", "good", "spam", "built"):
         acct = create_account()
         state["members"][name] = acct.key.hex()

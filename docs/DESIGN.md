@@ -28,7 +28,10 @@ nobody can pay a friend for a weak post.
 
 ## 2. Why the claim code
 
-`claim_code = "pl" + quest_id + "-" + keccak("plaudit:" + quest_id + ":" + wallet + ":" + quest_created_at)[:6]`
+`claim_code = "pl" + quest_id + "-" + keccak("plaudit:" + quest_id + ":" + wallet + ":" + quest_created_at)[:20]`
+
+20 hex characters are 80 bits. The code becomes public with the post, so a short one could be matched
+by generating wallets until one shares it, and that wallet would take the reward.
 
 * **It ties the post to the wallet.** Bob can submit Alice's thread, but it carries Alice's code,
   so it fails for Bob, and Alice can still claim it.
@@ -61,7 +64,8 @@ field. Both paths produce byte-identical lists (a direct test checks this throug
 **Missing is a fact only when every provider says so.** The services answer "not found" with HTTP
 400 and an XRPC error name (`NotFound`, `RecordNotFound`, `HandleNotFound`, captured from the live
 services). If one provider says missing and another is down, the error stays `[TRANSIENT]` and the
-judge can be retried; nobody loses a bond to an outage.
+judge can be retried; nobody loses a bond to an outage. The same holds when the author's server has
+the record but the AppView says "not found" (not indexed yet, or taken down): no verdict.
 
 ## 4. Equivalence: exact agreement on everything that moves money
 
@@ -72,7 +76,8 @@ that move money. A validator accepts the leader's verdict only if **all** of the
 * the result of every hard rule,
 * whether the LLM was asked, and the band.
 
-The reason text is not compared: it is feedback, and it moves no money. The payout is a pure function
+The model's reason text is not compared: it is feedback, and it moves no money. For a hard-rule
+failure the contract writes the reason itself from the agreed rule results. The payout is a pure function
 of the band, so two validators that would pay differently can never both accept a verdict. A
 disagreement fails consensus and the judge is retried, never "close enough".
 
@@ -88,9 +93,9 @@ Hard rules are checked by plain Python on the fetched posts, before any model is
 | claim | the thread text contains the member's code |
 | posts | `min_posts <= count <= max_posts` |
 | length | total characters `>= min_chars` |
-| mention:h | the text contains `@h` |
+| mention:h | the text contains `@h` as a whole handle (`@h.evil.com` is another account) |
 | tag:t | a tag facet, a record tag or a literal `#t` |
-| link:d | a link facet or embed to `d` or a subdomain |
+| link:d | a link facet or embed that a browser would open on `d` or a subdomain (`https://d@evil.com` opens `evil.com`) |
 
 If any rule fails, the LLM is not called at all: the verdict is cheap, fully deterministic and
 explainable ("failed: 1 post (needs 2-6); 54 characters (needs 280)"). The model only sees threads
@@ -126,6 +131,8 @@ untrusted and that an attempt to steer the reviewer counts as low effort. A dire
 
 * Bluesky only. X and most other networks cannot be read without a login, which validators do not
   have. Any network with public, content-addressed posts could be added as another provider.
+* The thread is what leads up to the linked post. Posts the author adds after it are not read, not
+  counted and not judged.
 * A member can delete the post after being paid. The stored content id (a hash of every CID), root URI and rule results are the record
   of what was judged.
 * Engagement (likes, reposts) is not judged: it changes over time, so validators could not agree on it.

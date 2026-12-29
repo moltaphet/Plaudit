@@ -76,7 +76,7 @@ def test_claim_codes_differ_per_wallet_and_quest(setup, direct_vm, direct_owner,
     a = _enter(direct_vm, contract, qid, direct_alice, ALICE)
     b = _enter(direct_vm, contract, qid, direct_bob, BOB)
     ca, cb = code_of(contract, a), code_of(contract, b)
-    assert ca != cb and ca.startswith(f"pl{qid}-") and len(ca) == len(f"pl{qid}-") + 6
+    assert ca != cb and ca.startswith(f"pl{qid}-") and len(ca) == len(f"pl{qid}-") + 20
     direct_vm.sender = direct_owner
     direct_vm.value = pool_for(quest_config())
     q2 = contract.create_quest(json.dumps(quest_config()))
@@ -449,3 +449,51 @@ def test_a_thread_over_the_cap_is_never_paid(direct_vm, direct_deploy, direct_ow
     assert (s["status"] == "ACCEPTED") is accepted, s
     if not accepted:
         assert not next(r for r in s["rules"] if r["id"] == "posts")["ok"]
+
+
+# ------------------------------------------------------------------ ways around the hard rules
+
+@pytest.mark.parametrize("link, ok", [
+    ("https://www.genlayer.com/docs", True),
+    ("https://docs.genlayer.com:443/x", True),
+    ("https://genlayer.com@evil.example/x", False),        # a browser opens evil.example
+    ("https://user:genlayer.com@evil.example", False),
+    ("https://evil.example\\.genlayer.com/", False),       # browsers read \ as /
+    ("https://evil.example/https://genlayer.com", False),
+    ("https://notgenlayer.com", False),
+    ("https://" + "a" * 2_100 + "@genlayer.com", False),
+    ("javascript://genlayer.com/%0aalert(1)", False),
+])
+def test_only_a_link_that_opens_the_domain_counts(setup, direct_vm, direct_alice, link, ok):
+    contract, qid = setup
+    sid = _enter(direct_vm, contract, qid, direct_alice, ALICE)
+    judge(direct_vm, contract, sid, ALICE, thread_for(contract, sid, ALICE, links=[link]), band=1)
+    rules = {r["id"]: r["ok"] for r in contract.get_submission(sid)["rules"]}
+    assert rules["link:genlayer.com"] is ok
+
+
+@pytest.mark.parametrize("written, ok", [
+    ("@genlayer.bsky.social", True),
+    ("(@GenLayer.bsky.social).", True),
+    ("@genlayer.bsky.social.evil.com", False),             # another account
+    ("@genlayer.bsky.social-fan.com", False),
+    ("mail me@genlayer.bsky.social", False),
+])
+def test_a_mention_names_the_exact_account(setup, direct_vm, direct_alice, written, ok):
+    contract, qid = setup
+    sid = _enter(direct_vm, contract, qid, direct_alice, ALICE)
+    texts = [t.replace("@genlayer.bsky.social", written) for t in good_texts(code_of(contract, sid))]
+    thread = make_thread(ALICE, texts, links=["https://genlayer.com"], tags=["genlayer"])
+    judge(direct_vm, contract, sid, ALICE, thread, band=1)
+    rules = {r["id"]: r["ok"] for r in contract.get_submission(sid)["rules"]}
+    assert rules["mention:genlayer.bsky.social"] is ok
+
+
+def test_a_post_bluesky_does_not_show_gets_no_verdict(setup, direct_vm, direct_alice):
+    """The author's own server still has the record, but the AppView says not found: not indexed
+    yet, or taken down. Nobody is paid and nobody loses a bond."""
+    contract, qid = setup
+    sid = _enter(direct_vm, contract, qid, direct_alice, ALICE)
+    with direct_vm.expect_revert("not visible on Bluesky"):
+        judge(direct_vm, contract, sid, ALICE, thread_for(contract, sid, ALICE), band=2, appview_status=400)
+    assert contract.get_submission(sid)["status"] == "PENDING"

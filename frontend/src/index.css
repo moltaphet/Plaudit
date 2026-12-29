@@ -114,8 +114,9 @@ legend { font: 600 12px/1 var(--mono); text-transform: uppercase; letter-spacing
 .step { display: flex; align-items: center; gap: 10px; font-weight: 600; margin: 18px 0 10px; }
 .step:first-of-type { margin-top: 0; }
 .step span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 600 13px/1 var(--mono); flex: none; }
-.code-row { display: flex; align-items: center; gap: 10px; }
-.claim { font: 600 24px/1 var(--mono); padding: 10px 14px; border: 2px dashed var(--red); border-radius: 10px; color: var(--red); background: #fff; letter-spacing: .03em; }
+.code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.code-row .claim { overflow-wrap: anywhere; min-width: 0; }
+.claim { font: 600 17px/1.25 var(--mono); padding: 10px 14px; border: 2px dashed var(--red); border-radius: 10px; color: var(--red); background: #fff; letter-spacing: .03em; }
 .take .field { margin: 0 0 12px; }
 .status { margin: -12px 0 24px; }
 .working { font-weight: 600; }
