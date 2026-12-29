@@ -86,7 +86,7 @@ Quest 1 has two entries of [one thread explaining Optimistic Democracy](https://
 | Linked at its first post, by mistake | validators read 1 post: too few posts, too short, no link | **Rejected** by code, bond kept |
 | Linked at its last (fifth) post | all 5 hard rules pass; validators agree on band 2 | **Featured**, paid 2 GEN + 0.05 GEN bond, exact to the wei |
 
-All 6 on-chain and verdict checks passed. On the previous contract (`0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734`, 2026-12-27, same payout code), closing the quest refunded the one unjudged bond and returned the pool plus the four forfeited bonds (1.4 GEN), exact to the wei.
+All 10 on-chain and verdict checks of the scripted run passed. Closing quest 3 refunded the one unjudged bond and returned the pool plus the four forfeited bonds (1.4 GEN), exact to the wei.
 
 ### The first full run, with paid entries (previous contract, 2026-12-21)
 
