@@ -66,9 +66,9 @@ GenLayer reviewers rightly reject designs that accept money-moving values within
 
 ## Verified on GenLayer Studio
 
-### The current contract (`scripts/live.py`, studio-dev, 2026-12-27)
+### The current contract (`scripts/live.py`, studio-dev, 2026-12-29)
 
-Contract [`0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734`](https://explorer-studio-dev.genlayer.com/address/0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734), which the live site uses. It replaces the 21 December one, which stopped reading a thread at 15 posts and so could accept a longer one. Every `judge` reached consensus on the first try.
+Contract [`0xaCDed545Fd65714e0f275bf827cd5a24086ED751`](https://explorer-studio-dev.genlayer.com/address/0xaCDed545Fd65714e0f275bf827cd5a24086ED751), which the live site uses. It replaces the 21 December one, which stopped reading a thread at 15 posts and so could accept a longer one. Every `judge` reached consensus on the first try.
 
 | Entry | What validators read | Post-count rule (2 to 15) |
 |---|---|---|
@@ -79,7 +79,7 @@ Contract [`0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734`](https://explorer-studio-
 
 None of these is a real entry (no claim code), so all four were rejected by code and no model was asked.
 
-All 10 on-chain and verdict checks passed. Closing the quest afterwards refunded the one unjudged bond and returned the pool plus the four forfeited bonds (1.4 GEN), exact to the wei.
+All 6 on-chain and verdict checks passed. On the previous contract (`0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734`, 2026-12-27, same payout code), closing the quest refunded the one unjudged bond and returned the pool plus the four forfeited bonds (1.4 GEN), exact to the wei.
 
 ### The first full run, with paid entries (previous contract, 2026-12-21)
 
