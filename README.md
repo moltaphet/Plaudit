@@ -79,6 +79,13 @@ Contract [`0xaCDed545Fd65714e0f275bf827cd5a24086ED751`](https://explorer-studio-
 
 None of these is a real entry (no claim code), so all four were rejected by code and no model was asked.
 
+Quest 1 has two entries of [one thread explaining Optimistic Democracy](https://bsky.app/profile/ehs4hn.bsky.social/post/3n5tfbaxxkk2x), written by this project's author as a demo:
+
+| Entry | What happened | Verdict |
+|---|---|---|
+| Linked at its first post, by mistake | validators read 1 post: too few posts, too short, no link | **Rejected** by code, bond kept |
+| Linked at its last (fifth) post | all 5 hard rules pass; validators agree on band 2 | **Featured**, paid 2 GEN + 0.05 GEN bond, exact to the wei |
+
 All 6 on-chain and verdict checks passed. On the previous contract (`0xE4bcE8697555D077e49BB5EdDB1eaa97a4e39734`, 2026-12-27, same payout code), closing the quest refunded the one unjudged bond and returned the pool plus the four forfeited bonds (1.4 GEN), exact to the wei.
 
 ### The first full run, with paid entries (previous contract, 2026-12-21)
