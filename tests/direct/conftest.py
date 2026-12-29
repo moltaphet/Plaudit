@@ -40,6 +40,19 @@ def warp(vm, timestamp: str) -> None:
         msg.raw["datetime"] = timestamp
 
 
+def _load_record_cid():
+    """The contract's own CID function; test_a_real_post_hashes_to_its_cid checks it against Bluesky."""
+    import base64
+    import pathlib
+    src = pathlib.Path(CONTRACT).read_text()
+    space = {"base64": base64, "hashlib": hashlib}
+    exec(src[src.index("def _cbor_head"):src.index("def checked_post")], space)
+    return space["record_cid"]
+
+
+record_cid = _load_record_cid()
+
+
 def iso(ts: int) -> str:
     return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -107,7 +120,7 @@ def make_thread(handle: str, texts: list, rkey_prefix: str = "3lpost", **first_p
         extras = first_post_extras if i == 0 else {}
         rec = make_record(text, iso(T0_TS + 3600 + i), parent=posts[-1] if posts else None,
                           root=posts[0] if posts else None, **extras)
-        posts.append({"uri": uri, "cid": cid_for(uri + text), "rkey": rkey, "record": rec})
+        posts.append({"uri": uri, "cid": record_cid(rec), "rkey": rkey, "record": rec})
     return posts
 
 
@@ -120,7 +133,7 @@ def _xrpc_error(name: str, message: str) -> dict:
 
 
 def mock_bluesky(vm, handle: str, thread: list, appview: bool = True, pds: bool = True, resolve: bool = True,
-                 appview_status: int = 200, appview_resolve: bool = True) -> None:
+                 appview_status: int = 200, appview_resolve: bool = True, pds_says=None) -> None:
     """Mock every provider for one author's thread."""
     did = did_for(handle)
     h = re.escape(handle)
@@ -163,7 +176,7 @@ def mock_bluesky(vm, handle: str, thread: list, appview: bool = True, pds: bool 
         # The author's PDS serves each record by rkey.
         rec_url = rf".*{re.escape(PDS)}/xrpc/com\.atproto\.repo\.getRecord\?repo={re.escape(did)}&collection=app\.bsky\.feed\.post&rkey={p['rkey']}$"
         if pds:
-            vm.mock_web(rec_url, {"status": 200, "body": json.dumps({"uri": p["uri"], "cid": p["cid"], "value": p["record"]})})
+            vm.mock_web(rec_url, {"status": 200, "body": json.dumps({"uri": p["uri"], "cid": p["cid"], "value": p["record"], **(pds_says or {})})})
         else:
             vm.mock_web(rec_url, {"status": 503, "body": "down"})
 

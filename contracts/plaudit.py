@@ -30,7 +30,9 @@ are refunded and the unused pool goes back to the project.
 Design: docs/DESIGN.md.
 """
 
+import base64
 import datetime
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -384,6 +386,60 @@ def parse_verdict(raw) -> dict:
 # Nondeterministic helpers (only called inside run_nondet)
 # ---------------------------------------------------------------------------
 
+def _cbor_head(major: int, n: int) -> bytes:
+    for limit, extra, size in ((24, None, 0), (1 << 8, 24, 1), (1 << 16, 25, 2), (1 << 32, 26, 4), (1 << 64, 27, 8)):
+        if n < limit:
+            return bytes([major << 5 | n]) if extra is None else bytes([major << 5 | extra]) + n.to_bytes(size, "big")
+    raise ValueError("integer too large")
+
+
+def _dag_cbor(v) -> bytes:
+    """Canonical DAG-CBOR, the encoding Bluesky records are signed and hashed in."""
+    if v is None or isinstance(v, bool):
+        return {None: b"\xf6", False: b"\xf4", True: b"\xf5"}[v]
+    if isinstance(v, int):
+        return _cbor_head(0, v) if v >= 0 else _cbor_head(1, -1 - v)
+    if isinstance(v, str):
+        raw = v.encode("utf-8")
+        return _cbor_head(3, len(raw)) + raw
+    if isinstance(v, list):
+        return _cbor_head(4, len(v)) + b"".join(_dag_cbor(x) for x in v)
+    if isinstance(v, dict):
+        if set(v) == {"$link"}:
+            link = str(v["$link"])
+            raw = b"\x00" + base64.b32decode(link[1:].upper() + "=" * (-len(link[1:]) % 8))
+            return b"\xd8\x2a" + _cbor_head(2, len(raw)) + raw
+        if set(v) == {"$bytes"}:
+            raw = base64.b64decode(str(v["$bytes"]) + "=" * (-len(str(v["$bytes"])) % 4))
+            return _cbor_head(2, len(raw)) + raw
+        items = sorted((k.encode("utf-8"), x) for k, x in v.items())
+        items.sort(key=lambda kx: len(kx[0]))
+        return _cbor_head(5, len(items)) + b"".join(_cbor_head(3, len(k)) + k + _dag_cbor(x) for k, x in items)
+    raise ValueError("not a DAG-CBOR value")
+
+
+def record_cid(record) -> str:
+    """The CID of a record, computed from its content: CIDv1, dag-cbor, sha-256."""
+    digest = hashlib.sha256(_dag_cbor(record)).digest()
+    return "b" + base64.b32encode(b"\x01\x71\x12\x20" + digest).decode().lower().rstrip("=")
+
+
+def checked_post(want_uri: str, uri, cid, record) -> dict:
+    """The record at exactly `want_uri`, whose content hashes to its CID. A PDS is run by whoever the
+    author picked, so it could name another post or serve text that does not belong to the CID."""
+    if str(uri) != want_uri:
+        raise gl.vm.UserError(f"{ERROR_TRANSIENT} provider returned another post")
+    if not isinstance(record, dict):
+        raise gl.vm.UserError(f"{ERROR_TRANSIENT} post record missing")
+    try:
+        actual = record_cid(record)
+    except (ValueError, TypeError, AttributeError):
+        actual = ""
+    if actual != str(cid):
+        raise gl.vm.UserError(f"{ERROR_TRANSIENT} post content does not match its CID")
+    return post_from_record(want_uri, actual, record)
+
+
 class _NotFound(Exception):
     pass
 
@@ -469,13 +525,13 @@ def _at_uri(did: str, rkey: str) -> str:
 def _thread_appview(did: str, rkey: str) -> list:
     data = _get_json(f"{APPVIEW}/app.bsky.feed.getPostThread?uri={_at_uri(did, rkey)}&depth=0&parentHeight={MAX_WALK}",
                      "appview thread")
-    node, posts = data.get("thread"), []
+    node, posts, want = data.get("thread"), [], _at_uri(did, rkey)
     while isinstance(node, dict) and str(node.get("$type", "")).endswith("#threadViewPost") and len(posts) < MAX_WALK:
         post = node.get("post") or {}
         if (post.get("author") or {}).get("did") != did:
             break
-        posts.append(post_from_record(post.get("uri", ""), post.get("cid", ""), post.get("record")))
-        node = node.get("parent")
+        posts.append(checked_post(want, post.get("uri"), post.get("cid"), post.get("record")))
+        want, node = posts[-1]["parent"], node.get("parent")
     if not posts:
         raise gl.vm.UserError(f"{ERROR_TRANSIENT} appview thread is empty")
     return list(reversed(posts))
@@ -505,7 +561,7 @@ def _thread_pds(did: str, rkey: str) -> list:
             if not posts:
                 raise
             break  # a deleted parent ends the thread, as the AppView shows it
-        posts.append(post_from_record(data.get("uri", _at_uri(did, key)), data.get("cid", ""), data.get("value")))
+        posts.append(checked_post(_at_uri(did, key), data.get("uri"), data.get("cid"), data.get("value")))
         m = AT_RE.match(posts[-1]["parent"])
         key = m.group(2) if m and m.group(1) == did else ""
     return list(reversed(posts))

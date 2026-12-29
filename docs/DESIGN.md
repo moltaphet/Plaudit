@@ -51,6 +51,10 @@ content-addressed: each one has a CID. Two read paths serve the same records:
 2. **The author's own PDS**: the DID document from `plc.directory` names the PDS, and
    `com.atproto.repo.getRecord` is walked up the `reply.parent` links.
 
+Neither path is trusted: anyone can run a PDS. Every record must carry exactly the URI that was asked
+for, and its content must hash (DAG-CBOR, SHA-256) to the CID it claims. Otherwise that provider's answer
+is dropped. The stored thread address is therefore always the author's own.
+
 Handles also resolve through `bsky.social` when the AppView is down; DID links skip resolution.
 
 The thread is the chain of posts **by the same author** that ends at the linked post. A quest

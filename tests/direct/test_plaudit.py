@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from conftest import (BOND, BONUS, GEN, JUDGE_ENDS, REWARD, SUBMIT_ENDS, T0_TS, code_of, did_for, good_texts, iso,
+from conftest import (record_cid, BOND, BONUS, GEN, JUDGE_ENDS, REWARD, SUBMIT_ENDS, T0_TS, code_of, did_for, good_texts, iso,
                       judge, make_thread, mock_band, mock_bluesky, mock_missing_post, pool_for, quest_config, submit,
                       thread_for, warp)
 
@@ -216,6 +216,7 @@ def test_only_the_authors_own_posts_count(setup, direct_vm, direct_alice):
     # Alice's first post replies to the stranger's post.
     mine[0]["record"]["reply"] = {"parent": {"uri": other[0]["uri"], "cid": other[0]["cid"]},
                                   "root": {"uri": other[0]["uri"], "cid": other[0]["cid"]}}
+    mine[0]["cid"] = record_cid(mine[0]["record"])
     direct_vm.clear_mocks()
     mock_bluesky(direct_vm, ALICE, mine)
     mock_band(direct_vm, 1)
@@ -497,3 +498,26 @@ def test_a_post_bluesky_does_not_show_gets_no_verdict(setup, direct_vm, direct_a
     with direct_vm.expect_revert("not visible on Bluesky"):
         judge(direct_vm, contract, sid, ALICE, thread_for(contract, sid, ALICE), band=2, appview_status=400)
     assert contract.get_submission(sid)["status"] == "PENDING"
+
+
+def test_a_real_post_hashes_to_its_cid():
+    """A real Bluesky record with a reply reference, as the AppView serves it."""
+    import pathlib
+    post = json.loads((pathlib.Path(__file__).parent / "fixtures" / "real_post.json").read_text())
+    assert record_cid(post["record"]) == post["cid"]
+    assert record_cid({**post["record"], "text": post["record"]["text"] + "."}) != post["cid"]
+
+
+@pytest.mark.parametrize("lie", ["another post", "unsigned text"])
+def test_a_pds_cannot_serve_another_post_or_unsigned_text(setup, direct_vm, direct_alice, lie):
+    """A PDS is run by whoever the author picked. Naming someone else's post would claim their thread
+    (one reward per thread); text that does not hash to its CID was never signed."""
+    contract, qid = setup
+    sid = _enter(direct_vm, contract, qid, direct_alice, ALICE)
+    thread = thread_for(contract, sid, ALICE)
+    victim = make_thread(BOB, ["Bob's own thread"])[0]
+    says = {"uri": victim["uri"], "cid": victim["cid"], "value": victim["record"]} if lie == "another post" \
+        else {"value": {**thread[-1]["record"], "text": "words nobody signed"}}
+    with direct_vm.expect_revert("TRANSIENT"):
+        judge(direct_vm, contract, sid, ALICE, thread, band=2, appview=False, pds_says=says)
+    assert contract.get_submission(sid)["status"] == "PENDING" and contract.get_submission(sid)["root_uri"] == ""
